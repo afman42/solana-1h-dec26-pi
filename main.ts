@@ -10,6 +10,8 @@ const MIN_BARS = 20; // enough for 18-bar channel, EMA12 and 12-bar vol
 const TOP_N = 2; // max new candidates held
 const HYST_RANK = 4; // held names may stay while still top 4
 const TRAIL = 0.965; // trailing stop off peak close since buy
+const EMA_BREAK = 0.99; // exit if close below EMA12 * EMA_BREAK with a weak 3-bar return
+const MIN_RET3_EXIT = -0.015; // 3-bar log return floor paired with EMA_BREAK
 const PENDING_MAX_AGE = 1; // pending buys only live one batch, then expire
 const BUY_SLIP = 500; // bps, buys
 const SELL_SLIP = 500; // bps, normal rebalance sells
@@ -227,7 +229,7 @@ await runBars({
     const sigs = new Map<string, Signal>();
     for (const [sym, hist] of hists) {
       const sg = signal(hist);
-      if (sg !== null) sigs.set(sym, sg);
+      if (sg !== null && Number.isFinite(sg.score)) sigs.set(sym, sg); // skip poisoned signals (zero close -> NaN score)
     }
     const priceScale = (sym: string): number => state.symbols.get(sym)?.price_scale ?? 0;
     const closeOf = (sym: string): number | null => {
@@ -279,7 +281,7 @@ await runBars({
       const sg = sigs.get(sym);
       if (px === null || peak === undefined || hist === undefined) continue;
       const trailHit = px < peak * TRAIL;
-      const emaHit = sg !== undefined && px < sg.ema12 * 0.99 && sg.ret3 < -0.015;
+      const emaHit = sg !== undefined && px < sg.ema12 * EMA_BREAK && sg.ret3 < MIN_RET3_EXIT;
       if (trailHit || emaHit) {
         sells.push({ side: 'sell', symbol: sym, qty: pos.qty, max_slippage_bps: EXIT_SLIP });
         soldNow.add(sym);
@@ -368,6 +370,7 @@ await runBars({
       const absCap = (maxWeightBps * state.equity) / 10000n;
       const cap = room < absCap ? room : absCap;
       if (notional > cap) notional = cap;
+      if (cashLeft <= 0n) break; // never let a buy overdraw: clamp to cash remaining in this reply
       if (notional > cashLeft) notional = cashLeft;
       if (notional <= 0n) continue;
       notional = sizeBuy(state, t.symbol, notional, minNotional);
