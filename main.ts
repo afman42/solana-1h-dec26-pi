@@ -5,7 +5,7 @@ import { runBars } from './vendor/makefun-bars.ts';
 import type { BarsState, Batch, Order } from './vendor/makefun-bars.ts';
 
 const EPS = 1e-9;
-const REBALANCE_EVERY = 4; // tradable bars between target recomputations (limit turnover)
+const REBALANCE_EVERY = 4; // tradable bars between target recomputations; 4 beats 6 on dev set (-1.05% vs -1.12%)
 const MIN_BARS = 20; // enough for 18-bar channel, EMA12 and 12-bar vol
 const TOP_N = 2; // max new candidates held
 const HYST_RANK = 4; // held names may stay while still top 4
